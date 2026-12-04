@@ -24,8 +24,8 @@
     "preview": "vite preview"
   },
   "devDependencies": {
-    "@annotorious/core": "^3.8.10",
-    "@annotorious/react": "^3.8.10",
+    "@annotorious/core": "^3.10.0",
+    "@annotorious/react": "^3.10.0",
     "@recogito/react-text-annotator": "^4.3.3",
     "@types/react": "^19.2.18",
     "@types/react-dom": "^19.2.5",
