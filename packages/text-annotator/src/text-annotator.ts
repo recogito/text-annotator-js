@@ -149,15 +149,56 @@ export const createTextAnnotator = <I extends TextAnnotationLike = TextAnnotatio
     selectionHandler.setAnnotatingMode(mode);
   }
 
+  // Renderer settings are tracked here so they survive a renderer swap
+  let visible = true;
+  let currentFilter: Filter<I> | undefined;
+  let currentStyle: HighlightStyleExpression<I> | undefined = opts.style;
+  const styleOverrides = new Map<string, HighlightStyleExpression<I>>();
+
   const setRenderer = (factory?: RendererFactory<I>) => {
     const nextRenderer = factory ? factory(container, state, viewport) : getInitialRenderer();
     renderer?.destroy();
     renderer = nextRenderer;
+
+    if (!renderer) return;
+
+    if (currentStyle) {
+      renderer.setStyle(currentStyle);
+    }
+
+    styleOverrides.forEach((style, id) => renderer!.setStyle(style, id));
+
+    if (currentFilter)
+      renderer.setFilter(currentFilter);
+
+    if (!visible)
+      renderer.setVisible(false);
+  }
+
+  // Resolve the renderer on each call: binding to the initial renderer would
+  // break once setRenderer swaps it out (e.g. through a plugin)
+  const setVisible = (v: boolean) => {
+    visible = v;
+    renderer?.setVisible(v);
   }
 
   const setFilter = (filter?: Filter<I>) => {
+    currentFilter = filter;
     renderer?.setFilter(filter);
     selectionHandler.setFilter(filter);
+  }
+
+  const setStyle = (style?: HighlightStyleExpression<I>, id?: string) => {
+    if (id) {
+      if (style)
+        styleOverrides.set(id, style);
+      else
+        styleOverrides.delete(id);
+    } else {
+      currentStyle = style;
+    }
+
+    renderer?.setStyle(style, id);
   }
 
   const setUser = (user: User) => {
@@ -193,10 +234,10 @@ export const createTextAnnotator = <I extends TextAnnotationLike = TextAnnotatio
     setAnnotatingEnabled,
     setAnnotatingMode,
     setFilter,
-    setStyle: (style, id) => renderer?.setStyle(style, id),
+    setStyle,
     setUser,
     setSelected,
-    setVisible: renderer.setVisible.bind(renderer),
+    setVisible,
     on: lifecycle.on,
     off: lifecycle.off,
     scrollIntoView: scrollIntoView(container, store),
