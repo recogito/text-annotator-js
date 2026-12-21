@@ -120,6 +120,8 @@ const createInlineMarkersPainter = (
   }
 
   const destroy = () => {
+    currentMarkers.forEach(m => m.remove());
+    currentMarkers = [];
     highlightLayer.remove();
   }
 

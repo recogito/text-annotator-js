@@ -67,6 +67,7 @@
     <div id="container">
       <div>
         <button id="toggle-markers">Toggle Markers</button>
+        <button id="toggle-renderer">Toggle Renderer</button>
       </div>
 
       <div id="content">
@@ -110,7 +111,7 @@
       window.onload = async () => {
         const contentContainer = document.getElementById('content');
 
-        const ext = InlineMarkersExtension();
+        let ext = InlineMarkersExtension();
 
         const r = createTextAnnotator(contentContainer, {
           mergeHighlights: {
@@ -118,8 +119,14 @@
           },
           style: STYLE_NO_HOVER,
           selectionMode: 'all',
-          renderer: ext.Renderer
+          // renderer: ... - see note below
         });
+
+        // Note: if we want to be able to toggle the renderer in the UI, we
+        // have to init the annotator with the default renderer, because 
+        // the initial renderer is considered to be the fallback for
+        // r.setRenderer(undefined)
+        r.setRenderer(ext.Renderer);
 
         r.loadAnnotations('annotations.json');
 
@@ -158,6 +165,17 @@
         document.getElementById('toggle-markers').addEventListener('click', () => {
           showMarkers = !showMarkers;
           ext.setShowMarkers(showMarkers);
+        });
+
+        document.getElementById('toggle-renderer').addEventListener('click', () => {
+          if (ext) {
+            ext.destroy();
+            ext = undefined;
+          } else {
+            ext = InlineMarkersExtension();
+          }
+    
+          r.setRenderer(ext?.Renderer);
         });
 
         window.r = r;
