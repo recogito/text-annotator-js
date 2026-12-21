@@ -22,6 +22,7 @@ import {
 import { scrollIntoView } from './utils/annotation';
 import { programmaticallyFocusable } from './utils/dom';
 import { cancelSingleClickEvents } from './utils/events';
+import { createRendererSession } from './renderer-session';
 import { createSelectionHandler } from './selection-handler';
 import { 
   type RendererType, 
@@ -110,17 +111,16 @@ export const createTextAnnotator = <I extends TextAnnotationLike = TextAnnotatio
       viewport) :
     undefined;
 
-  let renderer = getInitialRenderer();
-  if (!renderer)
-    throw `Unknown renderer implementation: ${opts.renderer}`;
-
   if (useBuiltInRenderer)
     console.debug(`Using ${useBuiltInRenderer} renderer`);
   else 
     console.debug('Using custom renderer implementation');
 
-  if (opts.style)
-    renderer.setStyle(opts.style);
+  const initialRenderer = getInitialRenderer();
+  if (!initialRenderer)
+    throw `Unknown renderer implementation: ${opts.renderer}`;
+
+  const rendererSession = createRendererSession<I>(initialRenderer, opts.style);
 
   const selectionHandler = createSelectionHandler(
     container, 
@@ -149,57 +149,19 @@ export const createTextAnnotator = <I extends TextAnnotationLike = TextAnnotatio
     selectionHandler.setAnnotatingMode(mode);
   }
 
-  // Renderer settings are tracked here so they survive a renderer swap
-  let visible = true;
-  let currentFilter: Filter<I> | undefined;
-  let currentStyle: HighlightStyleExpression<I> | undefined = opts.style;
-  const styleOverrides = new Map<string, HighlightStyleExpression<I>>();
+  const setRenderer = (factory?: RendererFactory<I>) =>
+    rendererSession.swap(factory ? factory(container, state, viewport) : getInitialRenderer()!);
 
-  const setRenderer = (factory?: RendererFactory<I>) => {
-    const nextRenderer = factory ? factory(container, state, viewport) : getInitialRenderer();
-    renderer?.destroy();
-    renderer = nextRenderer;
-
-    if (!renderer) return;
-
-    if (currentStyle) {
-      renderer.setStyle(currentStyle);
-    }
-
-    styleOverrides.forEach((style, id) => renderer!.setStyle(style, id));
-
-    if (currentFilter)
-      renderer.setFilter(currentFilter);
-
-    if (!visible)
-      renderer.setVisible(false);
-  }
-
-  // Resolve the renderer on each call: binding to the initial renderer would
-  // break once setRenderer swaps it out (e.g. through a plugin)
-  const setVisible = (v: boolean) => {
-    visible = v;
-    renderer?.setVisible(v);
-  }
+  const setVisible = (v: boolean) =>
+    rendererSession.setVisible(v);
 
   const setFilter = (filter?: Filter<I>) => {
-    currentFilter = filter;
-    renderer?.setFilter(filter);
+    rendererSession.setFilter(filter);
     selectionHandler.setFilter(filter);
   }
 
-  const setStyle = (style?: HighlightStyleExpression<I>, id?: string) => {
-    if (id) {
-      if (style)
-        styleOverrides.set(id, style);
-      else
-        styleOverrides.delete(id);
-    } else {
-      currentStyle = style;
-    }
-
-    renderer?.setStyle(style, id);
-  }
+  const setStyle = (style?: HighlightStyleExpression<I>, id?: string) =>
+    rendererSession.setStyle(style, id);
 
   const setUser = (user: User) => {
     currentUser = user;
@@ -215,7 +177,7 @@ export const createTextAnnotator = <I extends TextAnnotationLike = TextAnnotatio
   }
 
   const destroy = () => {
-    renderer?.destroy();
+    rendererSession.destroy();
     selectionHandler.destroy();
 
     // Other cleanup actions
@@ -228,7 +190,7 @@ export const createTextAnnotator = <I extends TextAnnotationLike = TextAnnotatio
     element: container,
     getUser,
     get renderer() {
-      return renderer!;
+      return rendererSession.renderer;
     },
     setRenderer,
     setAnnotatingEnabled,
