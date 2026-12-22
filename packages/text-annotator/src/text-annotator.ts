@@ -22,6 +22,7 @@ import {
 import { scrollIntoView } from './utils/annotation';
 import { programmaticallyFocusable } from './utils/dom';
 import { cancelSingleClickEvents } from './utils/events';
+import { createRendererSession } from './renderer-session';
 import { createSelectionHandler } from './selection-handler';
 import { 
   type RendererType, 
@@ -110,17 +111,16 @@ export const createTextAnnotator = <I extends TextAnnotationLike = TextAnnotatio
       viewport) :
     undefined;
 
-  let renderer = getInitialRenderer();
-  if (!renderer)
-    throw `Unknown renderer implementation: ${opts.renderer}`;
-
   if (useBuiltInRenderer)
     console.debug(`Using ${useBuiltInRenderer} renderer`);
   else 
     console.debug('Using custom renderer implementation');
 
-  if (opts.style)
-    renderer.setStyle(opts.style);
+  const initialRenderer = getInitialRenderer();
+  if (!initialRenderer)
+    throw `Unknown renderer implementation: ${opts.renderer}`;
+
+  const rendererSession = createRendererSession<I>(initialRenderer, opts.style);
 
   const selectionHandler = createSelectionHandler(
     container, 
@@ -149,16 +149,19 @@ export const createTextAnnotator = <I extends TextAnnotationLike = TextAnnotatio
     selectionHandler.setAnnotatingMode(mode);
   }
 
-  const setRenderer = (factory?: RendererFactory<I>) => {
-    const nextRenderer = factory ? factory(container, state, viewport) : getInitialRenderer();
-    renderer?.destroy();
-    renderer = nextRenderer;
-  }
+  const setRenderer = (factory?: RendererFactory<I>) =>
+    rendererSession.swap(factory ? factory(container, state, viewport) : getInitialRenderer()!);
+
+  const setVisible = (v: boolean) =>
+    rendererSession.setVisible(v);
 
   const setFilter = (filter?: Filter<I>) => {
-    renderer?.setFilter(filter);
+    rendererSession.setFilter(filter);
     selectionHandler.setFilter(filter);
   }
+
+  const setStyle = (style?: HighlightStyleExpression<I>, id?: string) =>
+    rendererSession.setStyle(style, id);
 
   const setUser = (user: User) => {
     currentUser = user;
@@ -174,7 +177,7 @@ export const createTextAnnotator = <I extends TextAnnotationLike = TextAnnotatio
   }
 
   const destroy = () => {
-    renderer?.destroy();
+    rendererSession.destroy();
     selectionHandler.destroy();
 
     // Other cleanup actions
@@ -187,16 +190,16 @@ export const createTextAnnotator = <I extends TextAnnotationLike = TextAnnotatio
     element: container,
     getUser,
     get renderer() {
-      return renderer!;
+      return rendererSession.renderer;
     },
     setRenderer,
     setAnnotatingEnabled,
     setAnnotatingMode,
     setFilter,
-    setStyle: (style, id) => renderer?.setStyle(style, id),
+    setStyle,
     setUser,
     setSelected,
-    setVisible: renderer.setVisible.bind(renderer),
+    setVisible,
     on: lifecycle.on,
     off: lifecycle.off,
     scrollIntoView: scrollIntoView(container, store),
